@@ -1,0 +1,127 @@
+# ── docker-compose.dev.yml ───────────────────────────────────────────────────
+# Ambiente de DESARROLLO / EXPERIMENTACIÓN — separado de producción.
+#
+# Levanta la infraestructura necesaria para el pipeline RAG experimental:
+#   - OpenSearch 2.x  → vector store unificado (BM25 + HNSW + híbrido)
+#   - OpenSearch Dashboards → UI opcional para inspeccionar índices
+#   - MySQL 8         → mismo esquema que producción, para trazabilidad de chunks
+#
+# Uso:
+#   docker compose -f docker-compose.dev.yml up -d
+#   docker compose -f docker-compose.dev.yml down          (conserva volúmenes)
+#   docker compose -f docker-compose.dev.yml down -v       (borra datos)
+#
+# El backend NO corre aquí — se ejecuta en local (uvicorn) apuntando a estos
+# servicios vía .env. Así puedes iterar sobre el código sin rebuild de imagen.
+#
+# Puertos expuestos:
+#   Backend (API)     → http://localhost:8000
+#   OpenSearch        → http://localhost:9200
+#   OS Dashboards     → http://localhost:5601
+#   MySQL             → localhost:3307  (3307 para no chocar con un MySQL local en 3306)
+#
+# El backend corre en Python 3.11 (imagen del Dockerfile) con el código montado
+# como volumen → editas y uvicorn recarga sin rebuild. Los scripts de evaluación
+# se ejecutan dentro de este contenedor:
+#   docker exec -it rag-dev-backend python evaluation/run_experiments.py ...
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  backend:
+    build:
+      context: ./backend/monolith
+      dockerfile: Dockerfile
+    container_name: rag-dev-backend
+    # Monta el código para hot-reload; sobreescribe el CMD de la imagen con --reload.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/monolith/.env
+    environment:
+      - USE_DOTENV=true
+    volumes:
+      - ./backend/monolith/app:/app/app
+      - ./evaluation:/app/evaluation
+      # Cache de modelos HuggingFace para no re-descargar en cada arranque.
+      - hf_cache:/home/appuser/.cache/huggingface
+      - uploads:/app/uploaded_files
+      - processed:/app/processed_files
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+  opensearch:
+    image: opensearchproject/opensearch:2.13.0
+    container_name: rag-dev-opensearch
+    environment:
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g"
+      # Dev only: deshabilita el plugin de seguridad (sin TLS, sin auth).
+      # NUNCA usar así en producción.
+      - "DISABLE_SECURITY_PLUGIN=true"
+      - "DISABLE_INSTALL_DEMO_CONFIG=true"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9200:9200"
+      - "9600:9600"   # performance analyzer
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 20s
+      timeout: 10s
+      start_period: 60s
+      retries: 5
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.13.0
+    container_name: rag-dev-dashboards
+    ports:
+      - "5601:5601"
+    environment:
+      - 'OPENSEARCH_HOSTS=["http://opensearch:9200"]'
+      - "DISABLE_SECURITY_DASHBOARDS_PLUGIN=true"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.0
+    container_name: rag-dev-mysql
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      - MYSQL_ROOT_PASSWORD=devroot
+      - MYSQL_DATABASE=labfin
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # NOTA: NO se carga 000_full_schema.sql como init script.
+      # Ese SQL asume que las tablas base (users, organizations…) ya existen,
+      # porque el backend las crea con SQLAlchemy create_all() al arrancar.
+      # Para aplicar las columnas/tablas extra de ese schema en dev, correr
+      # manualmente DESPUÉS del primer arranque del backend:
+      #   Get-Content backend/monolith/migrations/000_full_schema.sql | `
+      #     docker exec -i rag-dev-mysql mysql -uroot -pdevroot labfin
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pdevroot"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+volumes:
+  opensearch_data:
+  mysql_data:
+  hf_cache:
+  uploads:
+  processed:

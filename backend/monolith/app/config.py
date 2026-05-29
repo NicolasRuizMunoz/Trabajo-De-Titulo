@@ -108,13 +108,34 @@ AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
 AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 
-# ── FAISS ─────────────────────────────────────────────────────────────────────
+# ── FAISS (legacy — reemplazado por OpenSearch en el pipeline experimental) ───
 FAISS_DIR = os.getenv("FAISS_DIR", "data/faiss")
+
+# ── OpenSearch (vector store unificado: BM25 + HNSW + híbrido) ────────────────
+OPENSEARCH_HOST = os.getenv("OPENSEARCH_HOST", "localhost")
+OPENSEARCH_PORT = int(os.getenv("OPENSEARCH_PORT", "9200"))
+OPENSEARCH_USE_SSL = os.getenv("OPENSEARCH_USE_SSL", "false").lower() == "true"
+OPENSEARCH_VERIFY_CERTS = os.getenv("OPENSEARCH_VERIFY_CERTS", "false").lower() == "true"
+OPENSEARCH_USER = os.getenv("OPENSEARCH_USER", "")
+OPENSEARCH_PASSWORD = os.getenv("OPENSEARCH_PASSWORD", "")
+# Prefijo de índices experimentales. El nombre final es {prefix}_{slug_modelo}.
+OPENSEARCH_INDEX_PREFIX = os.getenv("OPENSEARCH_INDEX_PREFIX", "eval")
 
 # ── Embedding ─────────────────────────────────────────────────────────────────
 # EMBED_BACKEND: "sentence_transformer" (default, model runs in-process)
 EMBED_BACKEND = os.getenv("EMBED_BACKEND", "sentence_transformer")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "intfloat/multilingual-e5-small")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "intfloat/multilingual-e5-base")
+
+# ── Chunking (variables controladas del experimento) ──────────────────────────
+CHUNK_MAX_TOKENS = int(os.getenv("CHUNK_MAX_TOKENS", "200"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "40"))
+
+# ── Retrieval (parámetros del experimento, overridables por query) ────────────
+# Modo: bm25 | vector | hybrid
+RETRIEVAL_MODE = os.getenv("RETRIEVAL_MODE", "hybrid")
+RETRIEVAL_K = int(os.getenv("RETRIEVAL_K", "5"))
+# Umbral de dominancia para fallback a documento completo (0-1).
+RETRIEVAL_FULL_DOC_THRESHOLD = float(os.getenv("RETRIEVAL_FULL_DOC_THRESHOLD", "0.6"))
 
 # ── RAG ───────────────────────────────────────────────────────────────────────
 MAX_SOURCES = int(os.getenv("MAX_SOURCES", "5"))

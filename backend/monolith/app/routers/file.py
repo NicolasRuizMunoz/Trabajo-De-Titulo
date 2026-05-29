@@ -30,7 +30,8 @@ def _run_pipeline(file_id: int, local_path: str) -> int:
     db = SessionLocal()
     try:
         process_and_upload(db, file_id=file_id, local_path=local_path, cleanup=False)
-        n = index_service.index_file(db, file_id=file_id)
+        result = index_service.index_file(db, file_id=file_id)
+        n = result["n_chunks"]  # index_file ahora devuelve un dict con métricas
         # Limpiar archivos locales — ya están en S3 e indexados en DB
         saved_name = os.path.basename(local_path)
         processed_name = os.path.splitext(saved_name)[0] + ".txt"

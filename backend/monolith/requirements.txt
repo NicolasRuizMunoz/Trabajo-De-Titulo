@@ -33,3 +33,14 @@ requests==2.32.3
 
 # Scheduled jobs (MercadoPúblico daily scraper)
 APScheduler==3.10.4
+
+# ── RAG experimental pipeline ────────────────────────────────────────────────
+# Vector store unificado (BM25 + HNSW + híbrido)
+opensearch-py==2.6.0
+# Conteo real de tokens para chunking (200 tokens / 40 overlap)
+tiktoken==0.7.0
+# Modelos de embedding (los 4 modelos experimentales corren vía sentence-transformers)
+sentence-transformers==3.0.1
+# Evaluación de generación (faithfulness, answer relevance, context precision)
+ragas==0.1.9
+datasets==2.20.0
